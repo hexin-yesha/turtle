@@ -11,6 +11,14 @@ import {
   publicRoom,
   revealRoom,
 } from "./rooms.js";
+import {
+  addSoup,
+  getBankList,
+  getSoupById,
+  pickRandomSoup,
+  removeSoup,
+  updateSoup,
+} from "./soups.js";
 
 const PORT = process.env.PORT || 3001;
 const app = express();
@@ -24,25 +32,94 @@ const io = new Server(httpServer, {
 
 let msgSeq = 1;
 
+function pushSystem(roomId, content) {
+  const room = getRoom(roomId);
+  if (!room) return null;
+  const message = {
+    id: msgSeq++,
+    type: "system",
+    content,
+    senderId: "",
+    senderName: "",
+    createdAt: Date.now(),
+  };
+  addMessage(roomId, message);
+  io.to(roomId).emit("chat:message", message);
+  return message;
+}
+
+function leaveCurrentRoom(socket) {
+  const roomId = socket.data.roomId;
+  if (!roomId) return;
+  const room = getRoom(roomId);
+  const name = room?.players.find((p) => p.id === socket.id)?.name || "有人";
+  leaveRoom(roomId, socket.id);
+  socket.leave(roomId);
+  socket.data.roomId = null;
+  const left = getRoom(roomId);
+  if (!left) return;
+  pushSystem(roomId, `${name} 退出了房间`);
+  io.to(roomId).emit("room:players", left.players);
+}
+
 io.on("connection", (socket) => {
-  let currentRoomId = null;
+  socket.data.roomId = null;
 
   socket.on("room:create", (payload, ack) => {
-    const { soupType, surface, bottom, name } = payload || {};
-    if (!soupType || !surface || !bottom || !name) {
+    const { soupType, soupId, name } = payload || {};
+    if (!name) {
       ack?.({ error: "参数不完整" });
       return;
     }
+    const soup = soupId
+      ? getSoupById(soupId)
+      : pickRandomSoup(soupType);
+    if (!soup) {
+      ack?.({ error: soupId ? "题目不存在" : "没有可用的题目" });
+      return;
+    }
     const room = createRoom({
-      soupType,
-      surface,
-      bottom,
+      soupType: soup.type || soupType,
+      surface: soup.surface,
+      bottom: soup.bottom,
       hostId: socket.id,
       hostName: name,
     });
-    currentRoomId = room.id;
+    socket.data.roomId = room.id;
     socket.join(room.id);
     ack?.({ room: publicRoom(room, socket.id) });
+  });
+
+  socket.on("soups:list", (payload, ack) => {
+    const type = payload?.type || "全部";
+    ack?.({ list: getBankList(type) });
+  });
+
+  socket.on("soups:add", (payload, ack) => {
+    const result = addSoup(payload || {});
+    if (result.error) {
+      ack?.({ error: result.error });
+      return;
+    }
+    ack?.({ soup: result.soup });
+  });
+
+  socket.on("soups:update", (payload, ack) => {
+    const result = updateSoup(payload || {});
+    if (result.error) {
+      ack?.({ error: result.error });
+      return;
+    }
+    ack?.({ soup: result.soup });
+  });
+
+  socket.on("soups:remove", (payload, ack) => {
+    const result = removeSoup(payload?.id);
+    if (result?.error) {
+      ack?.({ error: result.error });
+      return;
+    }
+    ack?.({ ok: true });
   });
 
   socket.on("room:join", (payload, ack) => {
@@ -59,15 +136,21 @@ io.on("connection", (socket) => {
       ack?.({ error: result.error });
       return;
     }
-    currentRoomId = roomId;
+    socket.data.roomId = roomId;
     socket.join(roomId);
     const room = result.room;
     ack?.({ room: publicRoom(room, socket.id) });
+    pushSystem(roomId, `${String(name).trim() || "有人"} 加入了房间`);
     io.to(roomId).emit("room:players", room.players);
   });
 
+  socket.on("room:leave", (_payload, ack) => {
+    leaveCurrentRoom(socket);
+    ack?.({ ok: true });
+  });
+
   socket.on("chat:question", (payload, ack) => {
-    const room = getRoom(currentRoomId);
+    const room = getRoom(socket.data.roomId);
     if (!room) {
       ack?.({ error: "不在房间内" });
       return;
@@ -89,7 +172,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("chat:answer", (payload, ack) => {
-    const room = getRoom(currentRoomId);
+    const room = getRoom(socket.data.roomId);
     if (!room) {
       ack?.({ error: "不在房间内" });
       return;
@@ -114,7 +197,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("room:reveal", (_payload, ack) => {
-    const room = getRoom(currentRoomId);
+    const room = getRoom(socket.data.roomId);
     if (!room) {
       ack?.({ error: "不在房间内" });
       return;
@@ -136,12 +219,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("disconnect", () => {
-    if (!currentRoomId) return;
-    const room = leaveRoom(currentRoomId, socket.id);
-    if (room) {
-      io.to(currentRoomId).emit("room:players", room.players);
-    }
-    currentRoomId = null;
+    leaveCurrentRoom(socket);
   });
 });
 

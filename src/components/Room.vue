@@ -159,11 +159,11 @@
           </button>
         </div>
         <form class="input-row" @submit.prevent="sendText">
-          <input
+          <textarea
             ref="inputEl"
             v-model="draft"
-            type="text"
             class="input"
+            rows="1"
             :placeholder="
               replyingTo
                 ? `回复 ${replyingTo.senderName}…`
@@ -171,8 +171,10 @@
                   ? '输入回复或说明…'
                   : '向主持人提问…'
             "
-            maxlength="200"
+            maxlength="800"
             autocomplete="off"
+            @input="autoResize"
+            @keydown.enter.exact.prevent="sendText"
           />
           <button type="submit" class="send" :disabled="!draft.trim()">发送</button>
         </form>
@@ -360,11 +362,19 @@ function takeReplySnapshot() {
   return snapshot;
 }
 
+function autoResize() {
+  const el = inputEl.value;
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight}px`;
+}
+
 function sendText() {
   const content = draft.value.trim();
   if (!content) return;
   const replyTo = takeReplySnapshot();
   draft.value = "";
+  nextTick(autoResize);
   if (props.isHost) {
     socket.emit("chat:answer", { content, replyTo });
   } else {
@@ -546,9 +556,6 @@ function sendAnswer(label) {
   color: #fff;
   font-size: 13px;
   line-height: 1.5;
-}
-
-.bottom {
   white-space: pre-wrap;
 }
 
@@ -805,7 +812,7 @@ function sendAnswer(label) {
 .input-row {
   display: flex;
   gap: 8px;
-  align-items: center;
+  align-items: flex-end;
 }
 
 .input {
@@ -814,10 +821,15 @@ function sendAnswer(label) {
   border: none;
   border-radius: 10px;
   padding: 10px 12px;
-  font-size: 14px;
+  font-size: 16px;
+  line-height: 1.4;
   background: #fff;
   color: #222;
   outline: none;
+  resize: none;
+  overflow-y: auto;
+  max-height: calc(1.4em * 10 + 20px);
+  font-family: inherit;
 }
 
 .send {

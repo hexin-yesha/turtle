@@ -19,7 +19,7 @@
         :key="item.id"
         type="button"
         class="bank-item"
-        @click="selected = item"
+        @click="openEdit(item)"
       >
         <span class="bank-type">{{ item.type }}</span>
         {{ item.name || "未命名" }}
@@ -31,31 +31,55 @@
       <ImgBtn class="back" :src="backImg" alt="返回" @click="$emit('back')" />
     </div>
 
-    <!-- 详情：汤面 + 汤底 -->
+    <!-- 新增 / 编辑共用同一套表单 -->
     <div
-      v-if="selected"
+      v-if="mode"
       class="form-mask"
       :style="{ backgroundImage: `url(${roomBg})` }"
     >
       <div class="detail">
-        <div class="detail-type">{{ selected.type }} · {{ selected.name }}</div>
+        <div class="detail-type">{{ mode === "add" ? "新增题目" : "编辑题目" }}</div>
+        <div class="detail-card form-meta">
+          <select
+            v-model="draftType"
+            :disabled="mode === 'add' && activeTab !== '全部'"
+          >
+            <option v-if="mode === 'add'" disabled value="">选择类型</option>
+            <option v-for="t in TYPES" :key="t" :value="t">{{ t }}</option>
+          </select>
+          <input v-model="draftName" class="form-name" type="text" placeholder="汤名" />
+        </div>
         <div class="detail-card">
           <div class="detail-label">汤面</div>
-          <div class="detail-text">{{ selected.surface }}</div>
+          <textarea v-model="draftSurface" class="form-area" placeholder="输入汤面" />
         </div>
         <div class="detail-card detail-card-grow">
           <div class="detail-label">汤底</div>
-          <div class="detail-text">{{ selected.bottom }}</div>
+          <textarea
+            v-model="draftBottom"
+            class="form-area form-area-grow"
+            placeholder="输入汤底"
+          />
         </div>
         <div class="form-actions">
-          <button type="button" class="btn-cancel" @click="showDeleteConfirm = true">删除</button>
-          <button type="button" class="btn-save" @click="onCreate">创建房间</button>
+          <template v-if="mode === 'edit'">
+            <button type="button" class="btn-cancel" @click="showDeleteConfirm = true">
+              删除
+            </button>
+            <button type="button" class="btn-save" @click="showSaveConfirm = true">
+              保存
+            </button>
+            <button type="button" class="btn-save" @click="onCreate">创建房间</button>
+          </template>
+          <template v-else>
+            <button type="button" class="btn-cancel" @click="closeEditor">取消</button>
+            <button type="button" class="btn-save" @click="submitAdd">保存</button>
+          </template>
         </div>
-        <ImgBtn class="back" :src="backImg" alt="返回" @click="selected = null" />
+        <ImgBtn class="back" :src="backImg" alt="返回" @click="closeEditor" />
       </div>
     </div>
 
-    <!-- 删除确认 -->
     <div v-if="showDeleteConfirm" class="confirm-mask" @click.self="showDeleteConfirm = false">
       <div class="confirm-box">
         <div class="confirm-text">确认删除吗？</div>
@@ -66,26 +90,12 @@
       </div>
     </div>
 
-    <!-- 表单弹层：全屏 -->
-    <div
-      v-if="showForm"
-      class="form-mask"
-      :style="{ backgroundImage: `url(${roomBg})` }"
-    >
-      <div class="form">
-        <div class="form-title">新增题目</div>
-        <select v-model="formType" :disabled="activeTab !== '全部'">
-          <option disabled value="">选择类型</option>
-          <option v-for="t in TYPES" :key="t" :value="t">{{ t }}</option>
-        </select>
-
-        <input v-model="formName" class="form-name" type="text" placeholder="汤名" />
-        <textarea v-model="formSurface" class="form-surface" placeholder="汤面" />
-        <textarea v-model="formBottom" class="form-bottom" placeholder="汤底" />
-
+    <div v-if="showSaveConfirm" class="confirm-mask" @click.self="showSaveConfirm = false">
+      <div class="confirm-box">
+        <div class="confirm-text">确定修改吗？</div>
         <div class="form-actions">
-          <button type="button" class="btn-cancel" @click="showForm = false">取消</button>
-          <button type="button" class="btn-save" @click="submitAdd">保存</button>
+          <button type="button" class="btn-cancel" @click="showSaveConfirm = false">取消</button>
+          <button type="button" class="btn-save" @click="onSave">确定</button>
         </div>
       </div>
     </div>
@@ -96,67 +106,130 @@
 import roomBg from "../assets/room-bg.png";
 import backImg from "../assets/back.png";
 import ImgBtn from "./ImgBtn.vue";
-import { ref, computed } from "vue";
-import { getBankList, addSoup, removeSoup, TYPES } from "../data/soups.js";
+import { ref, watch, onMounted } from "vue";
+import { emitAck } from "../socket.js";
 
 const emit = defineEmits(["select", "back"]);
 
+const TYPES = ["清汤", "红汤", "黑汤", "王八汤"];
 const tabs = ["全部", ...TYPES];
 const activeTab = ref("全部");
-const showForm = ref(false);
+const mode = ref(""); // "" | "add" | "edit"
+const editingId = ref("");
 const showDeleteConfirm = ref(false);
-const selected = ref(null);
+const showSaveConfirm = ref(false);
+const bankList = ref([]);
 
-const formType = ref("");
-const formName = ref("");
-const formSurface = ref("");
-const formBottom = ref("");
+const draftType = ref("");
+const draftName = ref("");
+const draftSurface = ref("");
+const draftBottom = ref("");
 
-const version = ref(0);
+async function loadList() {
+  const res = await emitAck("soups:list", { type: activeTab.value });
+  bankList.value = Array.isArray(res.list) ? res.list : [];
+}
 
-const bankList = computed(() => {
-  version.value;
-  return getBankList(activeTab.value);
+watch(activeTab, () => {
+  closeEditor();
+  loadList();
 });
 
-function openAdd() {
-  formType.value = activeTab.value === "全部" ? "" : activeTab.value;
-  formName.value = "";
-  formSurface.value = "";
-  formBottom.value = "";
-  showForm.value = true;
+onMounted(loadList);
+
+function fillDraft(item = {}) {
+  draftType.value = item.type || "";
+  draftName.value = item.name || "";
+  draftSurface.value = item.surface || "";
+  draftBottom.value = item.bottom || "";
 }
 
-function submitAdd() {
-  if (
-    !formType.value ||
-    !formName.value.trim() ||
-    !formSurface.value.trim() ||
-    !formBottom.value.trim()
-  ) {
+function openAdd() {
+  mode.value = "add";
+  editingId.value = "";
+  fillDraft({ type: activeTab.value === "全部" ? "" : activeTab.value });
+  showSaveConfirm.value = false;
+  showDeleteConfirm.value = false;
+}
+
+function openEdit(item) {
+  mode.value = "edit";
+  editingId.value = item.id;
+  fillDraft(item);
+  showSaveConfirm.value = false;
+  showDeleteConfirm.value = false;
+}
+
+function closeEditor() {
+  mode.value = "";
+  editingId.value = "";
+  showSaveConfirm.value = false;
+  showDeleteConfirm.value = false;
+}
+
+function draftReady() {
+  return (
+    !!draftType.value &&
+    !!draftName.value.trim() &&
+    !!draftSurface.value.trim() &&
+    !!draftBottom.value.trim()
+  );
+}
+
+async function submitAdd() {
+  if (!draftReady()) return;
+  const res = await emitAck("soups:add", {
+    type: draftType.value,
+    name: draftName.value,
+    surface: draftSurface.value,
+    bottom: draftBottom.value,
+  });
+  if (res.error) {
+    alert(res.error);
     return;
   }
-  addSoup({
-    type: formType.value,
-    name: formName.value,
-    surface: formSurface.value,
-    bottom: formBottom.value,
-  });
-  version.value++;
-  showForm.value = false;
+  closeEditor();
+  await loadList();
 }
 
-function onDelete() {
-  if (!selected.value) return;
-  removeSoup(selected.value.id);
-  version.value++;
+async function onSave() {
+  if (!editingId.value || !draftReady()) return;
+  const res = await emitAck("soups:update", {
+    id: editingId.value,
+    type: draftType.value,
+    name: draftName.value,
+    surface: draftSurface.value,
+    bottom: draftBottom.value,
+  });
+  if (res.error) {
+    alert(res.error);
+    return;
+  }
+  showSaveConfirm.value = false;
+  await loadList();
+}
+
+async function onDelete() {
+  if (!editingId.value) return;
+  const res = await emitAck("soups:remove", { id: editingId.value });
+  if (res.error) {
+    alert(res.error);
+    return;
+  }
   showDeleteConfirm.value = false;
-  selected.value = null;
+  closeEditor();
+  await loadList();
 }
 
 function onCreate() {
-  if (!selected.value) return;
-  emit("select", selected.value);
+  if (!editingId.value) return;
+  emit("select", {
+    id: editingId.value,
+    type: draftType.value,
+    name: draftName.value,
+    surface: draftSurface.value,
+    bottom: draftBottom.value,
+  });
 }
 </script>
 
@@ -274,7 +347,6 @@ function onCreate() {
   box-sizing: border-box;
 }
 
-.form,
 .detail {
   height: 100%;
   width: 100%;
@@ -285,7 +357,6 @@ function onCreate() {
   box-sizing: border-box;
 }
 
-.form-title,
 .detail-type {
   font-size: 15px;
   font-weight: 600;
@@ -300,31 +371,32 @@ function onCreate() {
   border-radius: 12px;
   padding: 14px;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .detail-card-grow {
   flex: 1;
-  min-height: 0;
-  overflow: auto;
+  overflow: hidden;
 }
 
 .detail-label {
   font-size: 12px;
   color: #888;
   margin-bottom: 6px;
-}
-
-.detail-text {
-  font-size: 15px;
-  color: #222;
-  line-height: 1.55;
-  white-space: pre-wrap;
-}
-
-.form select,
-.form-name {
-  width: 100%;
   flex-shrink: 0;
+}
+
+.form-meta {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.form-meta select,
+.form-name {
   box-sizing: border-box;
   border: 1px solid #ddd;
   border-radius: 10px;
@@ -335,43 +407,49 @@ function onCreate() {
   font-family: inherit;
 }
 
-/* 原生箭头贴边，改成同款小黑箭头并留右边距 */
-.form select {
+.form-meta select {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 42%;
   appearance: none;
   -webkit-appearance: none;
   padding-right: 28px;
-  background-color: #fff;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpolygon fill='%23222' points='0,0 10,0 5,6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 14px center;
   background-size: 10px 6px;
 }
 
-.form textarea {
-  width: 100%;
+.form-name {
   flex: 1;
-  min-height: 120px;
+  min-width: 0;
+}
+
+.form-meta select:disabled {
+  background-color: #eee;
+  color: #666;
+}
+
+.form-area {
+  width: 100%;
+  min-height: 140px;
   box-sizing: border-box;
-  border: 1px solid #ddd;
-  border-radius: 12px;
-  padding: 14px;
-  font-size: 16px;
+  border: none;
+  padding: 0;
+  font-size: 15px;
   color: #222;
-  background: #fff;
+  background: transparent;
   font-family: inherit;
   resize: none;
   line-height: 1.55;
+  outline: none;
+}
+
+.form-area-grow {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-}
-
-.form-bottom {
-  flex: 1.4;
-}
-
-.form select:disabled {
-  background-color: #eee;
-  color: #666;
 }
 
 .form-actions {

@@ -96,8 +96,7 @@ import ImgBtn from "./components/ImgBtn.vue";
 import Room from "./components/Room.vue";
 import SoupBank from "./components/SoupBank.vue";
 import { OrbitImages } from "./components/ui/orbit-images";
-import { pickRandomSoup } from "./data/soups.js";
-import { emitAck } from "./socket.js";
+import { emitAck, socket } from "./socket.js";
 
 const view = ref("home");
 const homeOptions = [
@@ -155,13 +154,10 @@ function enterRoom({ id, type, soup, host, roomPlayers, messages, status }) {
   view.value = "room";
 }
 
-async function createRoomWithSoup(type, soup) {
-  if (!type || !soup) return;
+async function createRoom(payload) {
   const res = await emitAck("room:create", {
-    soupType: type,
-    surface: soup.surface,
-    bottom: soup.bottom,
     name: "主持人",
+    ...payload,
   });
   if (res.error) {
     alert(res.error);
@@ -180,19 +176,15 @@ async function createRoomWithSoup(type, soup) {
 }
 
 function onBankSelect(item) {
-  createRoomWithSoup(item.type, item);
+  if (!item?.id) return;
+  createRoom({ soupId: item.id, soupType: item.type });
 }
 
 function onCreateClick() {
-  if (!selection.value) return;
-  if (selection.value === "random") {
-    const soup = pickRandomSoup();
-    createRoomWithSoup(soup.type, soup);
-    return;
-  }
-  if (soupTypeValues.includes(selection.value)) {
-    const soup = pickRandomSoup(selection.value);
-    createRoomWithSoup(selection.value, soup);
+  const type = selection.value;
+  if (!type) return;
+  if (type === "random" || soupTypeValues.includes(type)) {
+    createRoom({ soupType: type });
   }
 }
 
@@ -229,6 +221,7 @@ async function onJoin() {
 }
 
 function exitRoom() {
+  socket.emit("room:leave");
   view.value = "home";
   bottom.value = "";
   surface.value = "";

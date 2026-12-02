@@ -431,6 +431,8 @@ export function createOrbitEngine(root, callbacks, initialReduced) {
     if (!cfg.draggable || (e.pointerType === "mouse" && e.button !== 0)) return;
     if (e.target instanceof Element && e.target.closest("[data-orbit-center]"))
       return;
+    // 手机上早点抓住手势，避免被页面滚动抢走，或还没激活就丢了跟踪。
+    if (e.pointerType === "touch") e.preventDefault();
     const [x, y] = local(e);
     st.drag = {
       id: e.pointerId,
@@ -442,27 +444,26 @@ export function createOrbitEngine(root, callbacks, initialReduced) {
       anchor: 0,
       manual: 0,
     };
+    try {
+      root.setPointerCapture(e.pointerId);
+    } catch {}
   };
 
   const onMove = (e) => {
     const d = st.drag;
     if (!d || e.pointerId !== d.id) return;
     const [x, y] = local(e);
+    // 椭圆正面主要靠左右拖；用水平位移驱动旋转，轻微上下不再取消手势。
     const along = x - d.x;
     if (!d.active) {
-      if (Math.abs(along) < DRAG_THRESHOLD) return;
-      if (Math.abs(y - d.y) > Math.abs(along)) {
-        st.drag = null;
-        return;
-      }
+      const dx = Math.abs(along);
+      const dy = Math.abs(y - d.y);
+      if (dx < DRAG_THRESHOLD && dy < DRAG_THRESHOLD) return;
       d.active = true;
       d.anchor = along;
       d.manual = st.manual;
       st.seek = null;
       st.glide = 0;
-      try {
-        root.setPointerCapture(e.pointerId);
-      } catch {}
       setDragging(true);
     }
     if (d.rate) st.manual = d.manual + (along - d.anchor) / d.rate;
@@ -477,11 +478,11 @@ export function createOrbitEngine(root, callbacks, initialReduced) {
     const d = st.drag;
     if (!d || e.pointerId !== d.id) return;
     st.drag = null;
-    if (!d.active) return;
-    setDragging(false);
     try {
       root.releasePointerCapture(e.pointerId);
     } catch {}
+    if (!d.active) return;
+    setDragging(false);
     const now = performance.now();
     st.suppressUntil = now + 400;
     const first = d.samples[0];
