@@ -444,7 +444,7 @@ function onCreate() {
   resize: none;
   line-height: 1.55;
   outline: none;
-  -webkit-appearance: none;
+  appearance: none;
 }
 
 .form-area-grow {

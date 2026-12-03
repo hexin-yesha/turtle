@@ -174,6 +174,7 @@
               "
               maxlength="800"
               autocomplete="off"
+              @focus="autoResize"
               @input="autoResize"
               @keydown.enter.exact.prevent="sendText"
             />
@@ -336,6 +337,7 @@ onMounted(() => {
   socket.on("room:players", onPlayers);
   socket.on("room:reveal", onReveal);
   scrollToBottom();
+  nextTick(autoResize);
 });
 
 onUnmounted(() => {
@@ -367,8 +369,25 @@ function takeReplySnapshot() {
 function autoResize() {
   const el = inputEl.value;
   if (!el) return;
+  const parent = el.parentElement;
+  if (parent) {
+    const style = getComputedStyle(parent);
+    const inner =
+      parent.clientWidth -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight);
+    if (inner > 0) el.style.width = `${inner}px`;
+  }
   el.style.height = "auto";
-  el.style.height = `${el.scrollHeight}px`;
+  const max = parseFloat(getComputedStyle(el).maxHeight);
+  const next = el.scrollHeight;
+  if (Number.isFinite(max) && next > max) {
+    el.style.height = `${max}px`;
+    el.style.overflowY = "auto";
+  } else {
+    el.style.height = `${next}px`;
+    el.style.overflowY = "hidden";
+  }
 }
 
 function sendText() {
@@ -817,30 +836,32 @@ function sendAnswer(label) {
   align-items: flex-end;
 }
 
-/* 微信里 textarea 自己做 flex 子项时，换行宽度会算成只有几个字。
-   先用 div 撑开，再让 textarea 按 100% 宽度折行。 */
 .input-grow {
   flex: 1;
   min-width: 0;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff;
 }
 
 .input {
   display: block;
   width: 100%;
-  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
   border: none;
-  border-radius: 10px;
-  padding: 10px 12px;
+  border-radius: 0;
+  box-sizing: border-box;
   font-size: 16px;
   line-height: 1.4;
-  background: #fff;
+  background: transparent;
   color: #222;
   outline: none;
   resize: none;
-  overflow-y: auto;
-  max-height: calc(1.4em * 10 + 20px);
+  overflow: hidden;
+  max-height: calc(1.4em * 10);
   font-family: inherit;
-  -webkit-appearance: none;
 }
 
 .send {
