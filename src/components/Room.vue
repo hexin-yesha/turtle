@@ -100,7 +100,7 @@
               </div>
               <div class="bubble-wrap">
                 <div
-                  class="bubble selectable"
+                  class="bubble"
                   :class="{ answer: msg.type === 'answer' }"
                   @dblclick="copyText(msg.content, '消息')"
                 >
