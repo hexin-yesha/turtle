@@ -159,23 +159,25 @@
           </button>
         </div>
         <form class="input-row" @submit.prevent="sendText">
-          <textarea
-            ref="inputEl"
-            v-model="draft"
-            class="input"
-            rows="1"
-            :placeholder="
-              replyingTo
-                ? `回复 ${replyingTo.senderName}…`
-                : isHost
-                  ? '输入回复或说明…'
-                  : '向主持人提问…'
-            "
-            maxlength="800"
-            autocomplete="off"
-            @input="autoResize"
-            @keydown.enter.exact.prevent="sendText"
-          />
+          <div class="input-grow">
+            <textarea
+              ref="inputEl"
+              v-model="draft"
+              class="input"
+              rows="1"
+              :placeholder="
+                replyingTo
+                  ? `回复 ${replyingTo.senderName}…`
+                  : isHost
+                    ? '输入回复或说明…'
+                    : '向主持人提问…'
+              "
+              maxlength="800"
+              autocomplete="off"
+              @input="autoResize"
+              @keydown.enter.exact.prevent="sendText"
+            />
+          </div>
           <button type="submit" class="send" :disabled="!draft.trim()">发送</button>
         </form>
       </footer>
@@ -815,9 +817,17 @@ function sendAnswer(label) {
   align-items: flex-end;
 }
 
-.input {
+/* 微信里 textarea 自己做 flex 子项时，换行宽度会算成只有几个字。
+   先用 div 撑开，再让 textarea 按 100% 宽度折行。 */
+.input-grow {
   flex: 1;
   min-width: 0;
+}
+
+.input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
   border: none;
   border-radius: 10px;
   padding: 10px 12px;
@@ -830,6 +840,7 @@ function sendAnswer(label) {
   overflow-y: auto;
   max-height: calc(1.4em * 10 + 20px);
   font-family: inherit;
+  -webkit-appearance: none;
 }
 
 .send {

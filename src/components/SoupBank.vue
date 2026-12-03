@@ -431,6 +431,7 @@ function onCreate() {
 }
 
 .form-area {
+  display: block;
   width: 100%;
   min-height: 140px;
   box-sizing: border-box;
@@ -443,6 +444,7 @@ function onCreate() {
   resize: none;
   line-height: 1.55;
   outline: none;
+  -webkit-appearance: none;
 }
 
 .form-area-grow {
