@@ -644,12 +644,19 @@ function sendAnswer(label) {
 }
 
 .bubble {
+  /* WeChat flex 会把带 min-width:0 的气泡压得过窄，汉字被提前折行 */
+  flex: 0 0 auto;
+  box-sizing: content-box;
+  width: fit-content;
+  max-width: calc(100% - 24px);
   padding: 8px 12px;
   border-radius: 12px;
   font-size: 14px;
   line-height: 1.45;
-  word-break: break-word;
-  min-width: 0;
+  word-break: normal;
+  overflow-wrap: break-word;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 .quote {
