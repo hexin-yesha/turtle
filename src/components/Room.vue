@@ -633,7 +633,7 @@ function sendAnswer(label) {
 
 .bubble-wrap {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 4px;
   min-width: 0;
   max-width: calc(100% - 44px);
@@ -644,7 +644,6 @@ function sendAnswer(label) {
 }
 
 .bubble {
-  /* WeChat flex 会把带 min-width:0 的气泡压得过窄，汉字被提前折行 */
   flex: 0 0 auto;
   box-sizing: content-box;
   width: fit-content;
@@ -655,8 +654,6 @@ function sendAnswer(label) {
   line-height: 1.45;
   word-break: normal;
   overflow-wrap: break-word;
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
 }
 
 .quote {
@@ -696,7 +693,6 @@ function sendAnswer(label) {
   flex-shrink: 0;
   width: 28px;
   height: 28px;
-  margin-top: 4px;
   padding: 0;
   border: none;
   border-radius: 50%;
