@@ -633,7 +633,7 @@ function sendAnswer(label) {
 
 .bubble-wrap {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 4px;
   min-width: 0;
   max-width: calc(100% - 44px);
@@ -689,6 +689,7 @@ function sendAnswer(label) {
   flex-shrink: 0;
   width: 28px;
   height: 28px;
+  margin-top: 4px;
   padding: 0;
   border: none;
   border-radius: 50%;
