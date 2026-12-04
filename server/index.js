@@ -62,28 +62,51 @@ function leaveCurrentRoom(socket) {
   io.to(roomId).emit("room:players", left.players);
 }
 
+function makeChatMessage({ type, content, senderId, senderName, role, replyTo }) {
+  const text = String(content || "").trim().slice(0, 800);
+  if (!text) return { error: "内容不能为空" };
+  return {
+    message: {
+      id: msgSeq++,
+      type,
+      content: text,
+      senderId,
+      senderName,
+      role,
+      replyTo: replyTo || null,
+      createdAt: Date.now(),
+    },
+  };
+}
+
+function publishChat(room, message, ack) {
+  addMessage(room.id, message);
+  io.to(room.id).emit("chat:message", message);
+  ack?.({ ok: true, message });
+}
+
 io.on("connection", (socket) => {
   socket.data.roomId = null;
 
   socket.on("room:create", (payload, ack) => {
     const { soupType, soupId, name } = payload || {};
-    if (!name) {
+    const hostName = String(name || "").trim();
+    if (!hostName) {
       ack?.({ error: "参数不完整" });
       return;
     }
-    const soup = soupId
-      ? getSoupById(soupId)
-      : pickRandomSoup(soupType);
+    const soup = soupId ? getSoupById(soupId) : pickRandomSoup(soupType);
     if (!soup) {
       ack?.({ error: soupId ? "题目不存在" : "没有可用的题目" });
       return;
     }
+    leaveCurrentRoom(socket);
     const room = createRoom({
       soupType: soup.type || soupType,
       surface: soup.surface,
       bottom: soup.bottom,
       hostId: socket.id,
-      hostName: name,
+      hostName,
     });
     socket.data.roomId = room.id;
     socket.join(room.id);
@@ -124,13 +147,15 @@ io.on("connection", (socket) => {
 
   socket.on("room:join", (payload, ack) => {
     const { roomId, name } = payload || {};
-    if (!roomId || !name) {
+    const playerName = String(name || "").trim();
+    if (!roomId || !playerName) {
       ack?.({ error: "参数不完整" });
       return;
     }
+    leaveCurrentRoom(socket);
     const result = joinRoom(roomId, {
       playerId: socket.id,
-      playerName: name,
+      playerName,
     });
     if (result.error) {
       ack?.({ error: result.error });
@@ -140,7 +165,7 @@ io.on("connection", (socket) => {
     socket.join(roomId);
     const room = result.room;
     ack?.({ room: publicRoom(room, socket.id) });
-    pushSystem(roomId, `${String(name).trim() || "有人"} 加入了房间`);
+    pushSystem(roomId, `${playerName} 加入了房间`);
     io.to(roomId).emit("room:players", room.players);
   });
 
@@ -156,19 +181,19 @@ io.on("connection", (socket) => {
       return;
     }
     const player = room.players.find((p) => p.id === socket.id);
-    const message = {
-      id: msgSeq++,
+    const result = makeChatMessage({
       type: "question",
-      content: payload?.content || "",
+      content: payload?.content,
       senderId: socket.id,
       senderName: player?.name || "玩家",
       role: player?.role || "player",
-      replyTo: payload?.replyTo || null,
-      createdAt: Date.now(),
-    };
-    addMessage(room.id, message);
-    io.to(room.id).emit("chat:message", message);
-    ack?.({ ok: true, message });
+      replyTo: payload?.replyTo,
+    });
+    if (result.error) {
+      ack?.({ error: result.error });
+      return;
+    }
+    publishChat(room, result.message, ack);
   });
 
   socket.on("chat:answer", (payload, ack) => {
@@ -181,19 +206,19 @@ io.on("connection", (socket) => {
       ack?.({ error: "只有主持人可以回答" });
       return;
     }
-    const message = {
-      id: msgSeq++,
+    const result = makeChatMessage({
       type: "answer",
-      content: payload?.content || "",
+      content: payload?.content,
       senderId: socket.id,
       senderName: "主持人",
       role: "host",
-      replyTo: payload?.replyTo || null,
-      createdAt: Date.now(),
-    };
-    addMessage(room.id, message);
-    io.to(room.id).emit("chat:message", message);
-    ack?.({ ok: true, message });
+      replyTo: payload?.replyTo,
+    });
+    if (result.error) {
+      ack?.({ error: result.error });
+      return;
+    }
+    publishChat(room, result.message, ack);
   });
 
   socket.on("room:reveal", (_payload, ack) => {

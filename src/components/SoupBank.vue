@@ -5,7 +5,7 @@
       <button
         v-for="tab in tabs"
         :key="tab"
-        :class="{ active: activeTab == tab }"
+        :class="{ active: activeTab === tab }"
         @click="activeTab = tab"
       >
         {{ tab }}
@@ -99,6 +99,15 @@
         </div>
       </div>
     </div>
+
+    <div v-if="noticeText" class="confirm-mask" @click.self="noticeText = ''">
+      <div class="confirm-box">
+        <div class="confirm-text">{{ noticeText }}</div>
+        <div class="form-actions">
+          <button type="button" class="btn-save" @click="noticeText = ''">确定</button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -118,6 +127,7 @@ const mode = ref(""); // "" | "add" | "edit"
 const editingId = ref("");
 const showDeleteConfirm = ref(false);
 const showSaveConfirm = ref(false);
+const noticeText = ref("");
 const bankList = ref([]);
 
 const draftType = ref("");
@@ -150,6 +160,7 @@ function openAdd() {
   fillDraft({ type: activeTab.value === "全部" ? "" : activeTab.value });
   showSaveConfirm.value = false;
   showDeleteConfirm.value = false;
+  noticeText.value = "";
 }
 
 function openEdit(item) {
@@ -158,6 +169,7 @@ function openEdit(item) {
   fillDraft(item);
   showSaveConfirm.value = false;
   showDeleteConfirm.value = false;
+  noticeText.value = "";
 }
 
 function closeEditor() {
@@ -165,6 +177,7 @@ function closeEditor() {
   editingId.value = "";
   showSaveConfirm.value = false;
   showDeleteConfirm.value = false;
+  noticeText.value = "";
 }
 
 function draftReady() {
@@ -177,7 +190,14 @@ function draftReady() {
 }
 
 async function submitAdd() {
-  if (!draftReady()) return;
+  if (!draftType.value) {
+    noticeText.value = "请先选择类型";
+    return;
+  }
+  if (!draftReady()) {
+    noticeText.value = "请把汤名、汤面、汤底都填完";
+    return;
+  }
   const res = await emitAck("soups:add", {
     type: draftType.value,
     name: draftName.value,
@@ -185,7 +205,7 @@ async function submitAdd() {
     bottom: draftBottom.value,
   });
   if (res.error) {
-    alert(res.error);
+    noticeText.value = res.error;
     return;
   }
   closeEditor();
@@ -202,7 +222,7 @@ async function onSave() {
     bottom: draftBottom.value,
   });
   if (res.error) {
-    alert(res.error);
+    noticeText.value = res.error;
     return;
   }
   showSaveConfirm.value = false;
@@ -213,7 +233,7 @@ async function onDelete() {
   if (!editingId.value) return;
   const res = await emitAck("soups:remove", { id: editingId.value });
   if (res.error) {
-    alert(res.error);
+    noticeText.value = res.error;
     return;
   }
   showDeleteConfirm.value = false;
@@ -478,6 +498,11 @@ function onCreate() {
 .btn-save {
   background: #222;
   color: #fff;
+}
+
+.btn-save:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .confirm-mask {

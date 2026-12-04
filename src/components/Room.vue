@@ -159,26 +159,23 @@
           </button>
         </div>
         <form class="input-row" @submit.prevent="sendText">
-          <div class="input-grow">
-            <textarea
-              ref="inputEl"
-              v-model="draft"
-              class="input"
-              rows="1"
-              :placeholder="
-                replyingTo
-                  ? `回复 ${replyingTo.senderName}…`
-                  : isHost
-                    ? '输入回复或说明…'
-                    : '向主持人提问…'
-              "
-              maxlength="800"
-              autocomplete="off"
-              @focus="autoResize"
-              @input="autoResize"
-              @keydown.enter.exact.prevent="sendText"
-            />
-          </div>
+          <textarea
+            ref="inputEl"
+            v-model="draft"
+            class="input"
+            rows="1"
+            :placeholder="
+              replyingTo
+                ? `回复 ${replyingTo.senderName}…`
+                : isHost
+                  ? '输入回复或说明…'
+                  : '向主持人提问…'
+            "
+            maxlength="800"
+            autocomplete="off"
+            @input="autoResize"
+            @keydown.enter.exact.prevent="sendText"
+          />
           <button type="submit" class="send" :disabled="!draft.trim()">发送</button>
         </form>
       </footer>
@@ -337,13 +334,13 @@ onMounted(() => {
   socket.on("room:players", onPlayers);
   socket.on("room:reveal", onReveal);
   scrollToBottom();
-  nextTick(autoResize);
 });
 
 onUnmounted(() => {
   socket.off("chat:message", onChatMessage);
   socket.off("room:players", onPlayers);
   socket.off("room:reveal", onReveal);
+  clearTimeout(copyHintTimer);
 });
 
 function startReply(msg) {
@@ -369,25 +366,8 @@ function takeReplySnapshot() {
 function autoResize() {
   const el = inputEl.value;
   if (!el) return;
-  const parent = el.parentElement;
-  if (parent) {
-    const style = getComputedStyle(parent);
-    const inner =
-      parent.clientWidth -
-      parseFloat(style.paddingLeft) -
-      parseFloat(style.paddingRight);
-    if (inner > 0) el.style.width = `${inner}px`;
-  }
   el.style.height = "auto";
-  const max = parseFloat(getComputedStyle(el).maxHeight);
-  const next = el.scrollHeight;
-  if (Number.isFinite(max) && next > max) {
-    el.style.height = `${max}px`;
-    el.style.overflowY = "auto";
-  } else {
-    el.style.height = `${next}px`;
-    el.style.overflowY = "hidden";
-  }
+  el.style.height = `${el.scrollHeight}px`;
 }
 
 function sendText() {
@@ -836,31 +816,20 @@ function sendAnswer(label) {
   align-items: flex-end;
 }
 
-.input-grow {
+.input {
   flex: 1;
   min-width: 0;
-  box-sizing: border-box;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #fff;
-}
-
-.input {
-  display: block;
-  width: 100%;
-  margin: 0;
-  padding: 0;
   border: none;
-  border-radius: 0;
-  box-sizing: border-box;
+  border-radius: 10px;
+  padding: 10px 12px;
   font-size: 16px;
   line-height: 1.4;
-  background: transparent;
+  background: #fff;
   color: #222;
   outline: none;
   resize: none;
-  overflow: hidden;
-  max-height: calc(1.4em * 10);
+  overflow-y: auto;
+  max-height: calc(1.4em * 10 + 20px);
   font-family: inherit;
 }
 
